@@ -1,0 +1,14 @@
+- Dockerized application that launches a ROS node
+- The ROS node:
+    - Subscribes to topics named thrusters/i/input i in {0, ..., 7} - each thruster has an associated topic
+        - The value in the message published to thrusters/i/input represents the force in units of Newtons for thruster i to apply
+        - The message type is uuv_gazebo_ros_plugins_msgs/FloatStamped (this message type is defined in the uuv_gazebo_ros_plugins_msgs package so you will need to import it if publishing to the thruster topics)
+    - Translates the force values in Newtons into appropriate values to be outputted on the PWM pins on the Teensys that are connected to the thrusters
+        - Convert force in N to force in kgF
+        - Used the performance chart for 18V to get pulse width in microseconds needed to apply desired force
+            - Used linear interpolation to get pulse width for kgF values between two kgF values on the chart
+        - Used PWM frequency (T=2500us → f=400Hz) and bit resolution (256 bits) to obtain a value n between 0 and 256 that would yield the desired PWM width, where the PWM width in microseconds evaluates to: T * (n/(bit resolution)). The PWM frequency and bit resolution are both configurable on the Teensy (potential future work: have this node write to config registers to set these values instead of having them hardcoded on the teensy)
+    - Sends these PWM values to the Teensys via I2C
+        - There are 8 thrusters total; 4 thrusters are connected to the PWM pins on one Teensy, and the other 4 are connected to the PWM pins on the other Teensy. Each Teensy target defines I2C registers 0, 1, 2, 3 for each of the four thrusters it’s responsible for generating PWM signals for, and each Teensy has a different I2C address (0x2E, 0x2E)
+        - The thruster controller node maintains a mapping of each thruster i (same i as in the thruster topic thrusters/i/input) to the appropriate (I2C address, register number) pair. Potential future work: store this mapping with ROS parameters instead of directly in the script 
+        - This subscriber node sends the desired PWM value as described earlier to the appropriate register on the appropriate Teensy upon receipt of a message published to thrusters/i/input - this means that the frequency of writes to I2C registers is dependent on the publishing frequency to the thruster input topics and network latency
